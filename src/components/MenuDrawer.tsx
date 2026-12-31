@@ -38,6 +38,7 @@ import {
   hasConfiguredParserBackend,
   isJsonResponse,
 } from '../utils/api';
+import { redactSensitiveText } from '../utils/redact';
 
 interface MenuDrawerProps {
   place: RestaurantPlace | null;
@@ -115,7 +116,7 @@ function buildDiagnosticReport(result: ParsedMenuResult): string {
       lines.push(`  [${icon}] ${step.stage}${ms}: ${step.detail}`);
     }
   }
-  return lines.join('\n');
+  return redactSensitiveText(lines.join('\n'));
 }
 
 export function MenuDrawer({

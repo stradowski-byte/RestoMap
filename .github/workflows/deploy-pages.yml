@@ -17,18 +17,19 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - name: Checkout repository (native git)
+        run: |
+          git init
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --force "${GITHUB_SHA}"
 
       - name: Install dependencies
         run: |
+          node -v
+          npm -v
           if [ -f package-lock.json ]; then
             npm ci
           else
@@ -39,6 +40,7 @@ jobs:
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
         run: |
+          rm -rf public/assets
           node cloudflare-worker/build.mjs
           npx vite build
           cp dist/index.html dist/404.html
@@ -51,7 +53,7 @@ jobs:
 
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

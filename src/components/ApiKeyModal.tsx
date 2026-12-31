@@ -54,6 +54,7 @@ export function ApiKeyModal({
   const [workerError, setWorkerError] = useState<string | null>(null);
   const [testingCf, setTestingCf] = useState(false);
   const [cfTestResult, setCfTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const persistAndContinue = (skipCloudflare = false) => {
     const mapsValidation = validateMapsApiKeyInput(mapsInput);
@@ -112,6 +113,7 @@ export function ApiKeyModal({
     setMapsError(null);
     setWorkerError(null);
     setCfTestResult(null);
+    setConfirmClear(false);
     if (onClearAll) {
       onClearAll();
     } else {
@@ -426,16 +428,34 @@ export function ApiKeyModal({
               <span />
             )}
 
-            {(savedMapsKey || savedCf.workerUrl || savedCf.authToken) && (
-              <button
-                type="button"
-                onClick={handleClearAll}
-                className="inline-flex items-center gap-1 text-xs font-medium text-red-700 hover:text-red-900 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                Wyczyść wszystkie dane
-              </button>
-            )}
+            {(savedMapsKey || savedCf.workerUrl || savedCf.authToken) &&
+              (confirmClear ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleClearAll}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded bg-red-700 text-white text-xs font-semibold hover:bg-red-800 cursor-pointer"
+                  >
+                    Potwierdź usunięcie
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(false)}
+                    className="text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                  >
+                    Anuluj
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(true)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-red-700 hover:text-red-900 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  Wyczyść wszystkie dane
+                </button>
+              ))}
           </div>
         </div>
       </form>
