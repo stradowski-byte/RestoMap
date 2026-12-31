@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Crosshair,
+  KeyRound,
   Link2,
   Loader2,
   MapPin,
@@ -22,6 +23,7 @@ interface SearchOverlayProps {
   filtersOpen: boolean;
   onToggleFilters: () => void;
   onOpenUrlTester: () => void;
+  onOpenApiKeySettings: () => void;
   onLocateUser: () => void;
   isLocating: boolean;
   fetchSuggestions: (input: string) => Promise<AutocompleteOption[]>;
@@ -40,6 +42,7 @@ export function SearchOverlay({
   filtersOpen,
   onToggleFilters,
   onOpenUrlTester,
+  onOpenApiKeySettings,
   onLocateUser,
   isLocating,
   fetchSuggestions,
@@ -262,6 +265,17 @@ export function SearchOverlay({
         >
           <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
           <span className="hidden sm:inline">Testuj URL</span>
+        </button>
+
+        {/* Per-user Google Maps API Key */}
+        <button
+          type="button"
+          onClick={onOpenApiKeySettings}
+          aria-label="Ustawienia klucza Google Maps API"
+          title="Zmień lub usuń swój klucz Google Maps API"
+          className="h-9 w-9 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+        >
+          <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
 
         {/* PWA Install Prompt */}

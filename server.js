@@ -597,33 +597,51 @@ async function extractPdfLines(buffer) {
       });
     }
     if (frags.length === 0) continue;
-    frags.sort((a, b) => b.y - a.y || a.x - b.x);
-    const rows = [];
-    for (const f of frags) {
-      let row = rows.find((r) => Math.abs(r.y - f.y) <= 4);
-      if (!row) {
-        row = { y: f.y, items: [] };
-        rows.push(row);
-      }
-      row.items.push(f);
-    }
-    rows.sort((a, b) => b.y - a.y);
-    for (const row of rows) {
-      row.items.sort((a, b) => a.x - b.x);
-      let line = "";
-      let prevEndX = -9999;
-      for (const frag of row.items) {
-        if (prevEndX !== -9999) {
-          const gap = frag.x - prevEndX;
-          if (gap > 2 && !line.endsWith(" ") && !frag.str.startsWith(" ")) {
-            line += " ";
-          }
+    const buildRows = (subset) => {
+      const sorted = [...subset].sort((a, b) => b.y - a.y || a.x - b.x);
+      const rows = [];
+      for (const f of sorted) {
+        let row = rows.find((r) => Math.abs(r.y - f.y) <= 4);
+        if (!row) {
+          row = { y: f.y, items: [] };
+          rows.push(row);
         }
-        line += frag.str;
-        prevEndX = frag.x + frag.w;
+        row.items.push(f);
       }
-      const cleaned = normalizeWhitespace(line);
-      if (cleaned) allLines.push(cleaned);
+      rows.sort((a, b) => b.y - a.y);
+      const out = [];
+      for (const row of rows) {
+        row.items.sort((a, b) => a.x - b.x);
+        let line = "";
+        let prevEndX = -9999;
+        for (const frag of row.items) {
+          if (prevEndX !== -9999) {
+            const gap = frag.x - prevEndX;
+            if (gap > 2 && !line.endsWith(" ") && !frag.str.startsWith(" ")) {
+              line += " ";
+            }
+          }
+          line += frag.str;
+          prevEndX = frag.x + frag.w;
+        }
+        const cleaned = normalizeWhitespace(line);
+        if (cleaned) out.push(cleaned);
+      }
+      return out;
+    };
+    const viewport = page.getViewport({ scale: 1 });
+    const midX = viewport.width / 2;
+    const leftFrags = frags.filter((f) => f.x < midX - 10);
+    const rightFrags = frags.filter((f) => f.x >= midX - 10);
+    const fullRows = buildRows(frags);
+    const multiPriceRows = fullRows.filter(
+      (r) => (r.match(/\d{1,3}[.,]\d{2}\b/g) || []).length >= 2
+    ).length;
+    if (multiPriceRows >= 2 && leftFrags.length >= 8 && rightFrags.length >= 8) {
+      allLines.push(...buildRows(leftFrags));
+      allLines.push(...buildRows(rightFrags));
+    } else {
+      allLines.push(...fullRows);
     }
   }
   return { totalPages, lines: allLines };
@@ -653,7 +671,7 @@ function parsePdfMenuLines(lines, sourceUrl, pdfUrl, totalPages, strategyLabel =
         lastItem = null;
         continue;
       }
-      if (/^[A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ\s&\-]{2,32}$/.test(cleanLine) && !/\b(KOKU|SET|VAT|PLN)\b/.test(cleanLine)) {
+      if (/^[A-ZĄĆĘŁŃÓŚŹŻ]{3,}(?:\s+[A-ZĄĆĘŁŃÓŚŹŻ]{3,})?$/.test(cleanLine) && PDF_SECTION_REGEX.test(cleanLine)) {
         currentSection = cleanLine.toLowerCase().replace(/^\p{L}/u, (c) => c.toUpperCase());
         lastItem = null;
         continue;
@@ -718,6 +736,7 @@ function parsePdfMenuLines(lines, sourceUrl, pdfUrl, totalPages, strategyLabel =
 async function fetchAndParsePdfMenu(pdfUrl, sourceUrl, strategyLabel = "PDF menu (tekst)") {
   try {
     const buffer = await safeFetchPdfBuffer(pdfUrl, 1e7);
+    const pdfByteLength = buffer.byteLength;
     const { totalPages, lines } = await extractPdfLines(buffer);
     if (lines.length === 0) {
       return {
@@ -737,7 +756,7 @@ async function fetchAndParsePdfMenu(pdfUrl, sourceUrl, strategyLabel = "PDF menu
     return {
       result: parsed,
       ok: true,
-      note: `Wyekstrahowano ${parsed.totalItems} pozycji w ${parsed.sections.length} kategoriach z PDF (${totalPages} str., ${(buffer.byteLength / 1024 / 1024).toFixed(1)} MB).`
+      note: `Wyekstrahowano ${parsed.totalItems} pozycji w ${parsed.sections.length} kategoriach z PDF (${totalPages} str., ${(pdfByteLength / 1024 / 1024).toFixed(1)} MB).`
     };
   } catch (err) {
     return {

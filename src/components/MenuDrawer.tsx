@@ -32,13 +32,19 @@ import {
   formatPriceLevel,
   safeExternalHref,
 } from '../utils/filters';
-import { getApiUrl, isJsonResponse } from '../utils/api';
+import {
+  buildParserHeaders,
+  getApiUrl,
+  hasConfiguredParserBackend,
+  isJsonResponse,
+} from '../utils/api';
 
 interface MenuDrawerProps {
   place: RestaurantPlace | null;
   standaloneUrl: string | null;
   detailsLoading: boolean;
   onClose: () => void;
+  onOpenSettings?: () => void;
 }
 
 const CONFIDENCE_TEXT: Record<ParsedMenuResult['confidence'], string> = {
@@ -117,6 +123,7 @@ export function MenuDrawer({
   standaloneUrl,
   detailsLoading,
   onClose,
+  onOpenSettings,
 }: MenuDrawerProps) {
   const [menuResult, setMenuResult] = useState<ParsedMenuResult | null>(null);
   const [menuLoading, setMenuLoading] = useState(false);
@@ -160,21 +167,43 @@ export function MenuDrawer({
     setDiagCopied(false);
     setExpandedItems({});
     setItemDetailsCache({});
+    if (!hasConfiguredParserBackend()) {
+      setMenuLoading(false);
+      setMenuResult({
+        ok: false,
+        sourceUrl: clean,
+        finalUrl: clean,
+        strategy: 'none',
+        strategyLabel: 'Cloudflare Worker nie skonfigurowany',
+        confidence: 'none',
+        totalItems: 0,
+        sections: [],
+        pdfLinks: [],
+        rawLines: [],
+        discoveredMenuLinks: [],
+        error:
+          'Parser menu wymaga własnego Cloudflare Workera (aby obejść blokadę CORS w przeglądarce). Możesz otworzyć stronę lokalu poniżej albo skonfigurować Worker w ustawieniach połączeń.',
+        fetchedPages: 0,
+        parseTimeMs: 0,
+      });
+      return;
+    }
+
     try {
       const res = await fetch(getApiUrl('/api/parse-menu'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildParserHeaders(true),
         body: JSON.stringify({ url: clean, refresh }),
         signal: controller.signal,
       });
-      if (!isJsonResponse(res)) {
+      if (res.status === 401) {
         if (!controller.signal.aborted) {
           setMenuResult({
             ok: false,
             sourceUrl: clean,
             finalUrl: clean,
             strategy: 'none',
-            strategyLabel: 'Tryb statyczny (bez serwera parsera)',
+            strategyLabel: 'Błąd autoryzacji Workera',
             confidence: 'none',
             totalItems: 0,
             sections: [],
@@ -182,7 +211,29 @@ export function MenuDrawer({
             rawLines: [],
             discoveredMenuLinks: [],
             error:
-              'Ta wersja działa jako statyczna strona (np. GitHub Pages) bez serwera Node.js do pobierania stron. Możesz otworzyć stronę lokalu poniżej lub wskazać adres backendu w zmiennej VITE_PARSER_API_BASE.',
+              'Cloudflare Worker odrzucił żądanie (401) — sprawdź token Bearer w ustawieniach połączeń.',
+            fetchedPages: 0,
+            parseTimeMs: 0,
+          });
+        }
+        return;
+      }
+      if (!isJsonResponse(res)) {
+        if (!controller.signal.aborted) {
+          setMenuResult({
+            ok: false,
+            sourceUrl: clean,
+            finalUrl: clean,
+            strategy: 'none',
+            strategyLabel: 'Brak aktywnego parsera',
+            confidence: 'none',
+            totalItems: 0,
+            sections: [],
+            pdfLinks: [],
+            rawLines: [],
+            discoveredMenuLinks: [],
+            error:
+              'Podany adres nie zwrócił odpowiedzi JSON parsera. Sprawdź URL swojego Cloudflare Workera w ustawieniach połączeń lub otwórz stronę lokalu poniżej.',
             fetchedPages: 0,
             parseTimeMs: 0,
             diagnostics: {
@@ -246,12 +297,16 @@ export function MenuDrawer({
     try {
       const res = await fetch(getApiUrl('/api/parse-html'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildParserHeaders(true),
         body: JSON.stringify({ html, url: sourceUrl }),
       });
+      if (res.status === 401) {
+        setHtmlPasteError('Błędny token Bearer Cloudflare Workera — sprawdź ustawienia połączeń.');
+        return;
+      }
       if (!isJsonResponse(res)) {
         setHtmlPasteError(
-          'Parser HTML wymaga serwera Node.js (niedostępny na statycznym GitHub Pages bez VITE_PARSER_API_BASE).'
+          'Parser HTML wymaga skonfigurowanego Cloudflare Workera w ustawieniach połączeń.'
         );
         return;
       }
@@ -365,7 +420,7 @@ export function MenuDrawer({
       }));
       fetch(getApiUrl('/api/parse-item-details'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildParserHeaders(true),
         body: JSON.stringify({ url: targetUrl }),
       })
         .then(async (res) => {
@@ -752,8 +807,22 @@ export function MenuDrawer({
                     </div>
 
                     {/* Direct clickable website links + Google menu fallback */}
-                    {(sourceHref || hasDiffFinal) && (
+                    {(sourceHref || hasDiffFinal || onOpenSettings) && (
                       <div className="pt-2 border-t border-red-200/70 space-y-1.5">
+                        {onOpenSettings &&
+                          (!hasConfiguredParserBackend() ||
+                            menuResult.strategyLabel.includes('autoryzacji') ||
+                            menuResult.strategyLabel.includes('parsera')) && (
+                            <div>
+                              <button
+                                type="button"
+                                onClick={onOpenSettings}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold bg-emerald-700 text-white rounded-md hover:bg-emerald-800 cursor-pointer"
+                              >
+                                Skonfiguruj Cloudflare Workera
+                              </button>
+                            </div>
+                          )}
                         {sourceHref && (
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                             <a

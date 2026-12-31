@@ -1,0 +1,12 @@
+name = "menumapa-parser"
+main = "dist/worker.js"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[build]
+command = "node build.mjs"
+
+[vars]
+# Zmień po deployu na swoją domenę GitHub Pages, np.:
+# ALLOWED_ORIGINS = "https://twoj-nick.github.io,http://localhost:3000"
+ALLOWED_ORIGINS = "*"

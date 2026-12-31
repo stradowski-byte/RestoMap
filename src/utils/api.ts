@@ -1,13 +1,29 @@
-const RAW_API_BASE = (import.meta.env.VITE_PARSER_API_BASE || '').trim();
-const API_BASE = RAW_API_BASE.replace(/\/+$/, '');
+import { getCloudflareSettings, isPreviewOrLocalHost } from './cloudflareSettings';
 
 export function getApiUrl(path: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  return API_BASE ? `${API_BASE}${normalizedPath}` : normalizedPath;
+  const { workerUrl } = getCloudflareSettings();
+  if (workerUrl) {
+    return `${workerUrl}${normalizedPath}`;
+  }
+  return normalizedPath;
 }
 
-export function hasExternalParserApi(): boolean {
-  return API_BASE.length > 0;
+export function buildParserHeaders(json = true): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (json) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const { workerUrl, authToken } = getCloudflareSettings();
+  if (workerUrl && authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
+  return headers;
+}
+
+export function hasConfiguredParserBackend(): boolean {
+  const { workerUrl } = getCloudflareSettings();
+  return Boolean(workerUrl) || isPreviewOrLocalHost();
 }
 
 export function isJsonResponse(res: Response): boolean {

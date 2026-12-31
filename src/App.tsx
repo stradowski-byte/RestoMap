@@ -15,10 +15,16 @@ import { RestaurantListPanel } from './components/RestaurantListPanel';
 import { MenuDrawer } from './components/MenuDrawer';
 import { UrlParserModal } from './components/UrlParserModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { ApiKeyModal } from './components/ApiKeyModal';
+import { PWAGate } from './components/PWAGate';
+import { getEffectiveMapsApiKey } from './utils/mapsKey';
+import { isStandalonePwa } from './utils/cloudflareSettings';
 
-const MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
+interface MenuMapaWorkspaceProps {
+  onOpenApiKeySettings: () => void;
+}
 
-function MenuMapaWorkspace() {
+function MenuMapaWorkspace({ onOpenApiKeySettings }: MenuMapaWorkspaceProps) {
   const {
     placesReady,
     places,
@@ -232,6 +238,10 @@ function MenuMapaWorkspace() {
           setFiltersOpen(false);
           setUrlModalOpen(true);
         }}
+        onOpenApiKeySettings={() => {
+          setFiltersOpen(false);
+          onOpenApiKeySettings();
+        }}
         onLocateUser={handleLocateUser}
         isLocating={isLocating}
         fetchSuggestions={fetchLocationSuggestions}
@@ -284,6 +294,7 @@ function MenuMapaWorkspace() {
         place={selectedPlace}
         standaloneUrl={standaloneUrl}
         detailsLoading={detailsLoading}
+        onOpenSettings={onOpenApiKeySettings}
         onClose={() => {
           setSelectedPlaceId(null);
           setStandaloneUrl(null);
@@ -305,6 +316,10 @@ function MenuMapaWorkspace() {
 }
 
 export default function App() {
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => isStandalonePwa());
+  const [previewBypassed, setPreviewBypassed] = useState(false);
+  const [mapsApiKey, setMapsApiKey] = useState<string>(() => getEffectiveMapsApiKey());
+  const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
   const [quotaExceeded, setQuotaExceeded] = useState(false);
 
   useEffect(() => {
@@ -313,19 +328,40 @@ export default function App() {
     return () => window.removeEventListener('gmp-quota-exceeded', handler);
   }, []);
 
-  if (!MAPS_API_KEY) {
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(display-mode: standalone)');
+    const onChange = () => setIsStandalone(isStandalonePwa());
+    const onInstalled = () => setIsStandalone(true);
+    mq.addEventListener('change', onChange);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      mq.removeEventListener('change', onChange);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleSaveKey = useCallback((nextKey: string) => {
+    setQuotaExceeded(false);
+    setMapsApiKey(nextKey || getEffectiveMapsApiKey());
+    setApiKeyModalOpen(false);
+  }, []);
+
+  if (!isStandalone && !previewBypassed) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
-        <div className="max-w-md bg-white border border-slate-200 rounded-xl shadow-sm p-6 text-center space-y-2">
-          <h1 className="font-display font-bold text-lg text-slate-900">
-            MenuMapa
-          </h1>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Brakuje klucza <span className="font-mono text-xs">VITE_GOOGLE_MAPS_API_KEY</span>.
-            Włącz Google Maps Platform w ustawieniach projektu, aby wyświetlić mapę restauracji.
-          </p>
-        </div>
-      </div>
+      <>
+        <PWAGate onBypassForPreview={() => setPreviewBypassed(true)} />
+        <OfflineIndicator />
+      </>
+    );
+  }
+
+  if (!mapsApiKey) {
+    return (
+      <>
+        <ApiKeyModal required onSave={handleSaveKey} />
+        <OfflineIndicator />
+      </>
     );
   }
 
@@ -334,24 +370,43 @@ export default function App() {
       {quotaExceeded && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm shrink-0">
           <span>
-            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            Problem z kluczem lub limitem Google Maps API. Sprawdź ograniczenia klucza na{' '}
             <a
               href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
               target="_blank"
               rel="noopener noreferrer"
               className="underline font-semibold text-amber-950 hover:text-amber-800"
             >
-              maps developer site
+              stronie Google Maps
             </a>{' '}
-            for instructions to update your account.
+            lub{' '}
+            <button
+              type="button"
+              onClick={() => setApiKeyModalOpen(true)}
+              className="underline font-semibold text-amber-950 hover:text-amber-800 cursor-pointer"
+            >
+              zmień swój klucz API
+            </button>
+            .
           </span>
         </div>
       )}
       <div className="flex-1 min-h-0 relative">
-        <APIProvider apiKey={MAPS_API_KEY} language="pl" region="PL">
-          <MenuMapaWorkspace />
+        <APIProvider key={mapsApiKey} apiKey={mapsApiKey} language="pl" region="PL">
+          <MenuMapaWorkspace onOpenApiKeySettings={() => setApiKeyModalOpen(true)} />
         </APIProvider>
       </div>
+      {apiKeyModalOpen && (
+        <ApiKeyModal
+          onSave={handleSaveKey}
+          onClose={() => setApiKeyModalOpen(false)}
+          onClearAll={() => {
+            setQuotaExceeded(false);
+            setMapsApiKey('');
+            setApiKeyModalOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }
