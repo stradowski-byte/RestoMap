@@ -1,0 +1,6 @@
+{
+  "name": "MenuMapa",
+  "description": "Szybka nakładka na Google Maps do wyszukiwania restauracji, filtrowania po ocenach i godzinach otwarcia oraz automatycznego parsowania menu ze stron WWW bez płatnego AI.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
